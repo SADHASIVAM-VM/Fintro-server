@@ -249,3 +249,33 @@ export const deleteExpense = async (req: AuthenticatedRequest, res: Response): P
     res.status(500).json({ message: error.message || 'Error deleting expense' });
   }
 };
+
+// PROCESS RECEIPT OCR DIRECTLY
+export const processReceiptOCR = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  if (!req.user) {
+    res.status(401).json({ message: 'Unauthorized' });
+    return;
+  }
+
+  try {
+    const file = req.file;
+    if (!file) {
+      res.status(400).json({ message: 'No file uploaded' });
+      return;
+    }
+
+    const { ocrText, extractedData } = await ocrProvider.processReceipt(file.path, file.originalname);
+
+    res.status(200).json({
+      success: true,
+      ocrText,
+      extractedData,
+      data: {
+        ocrText,
+        extractedData,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message || 'OCR processing failed' });
+  }
+};

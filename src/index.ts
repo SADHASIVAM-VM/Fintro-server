@@ -21,7 +21,6 @@ import transactionRoutes from './routes/transactionRoutes';
 import recurringRoutes from './routes/recurringRoutes';
 import subscriptionRoutes from './routes/subscriptionRoutes';
 import planningRoutes from './routes/planningRoutes';
-import inboxRoutes from './routes/inboxRoutes';
 import insightsRoutes from './routes/insightsRoutes';
 import { getUploadDir } from './services/imageUpload';
 import { User } from './models/User';
@@ -117,7 +116,6 @@ app.use('/api/recurring', recurringRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/planning', planningRoutes);
-app.use('/api/inbox', inboxRoutes);
 app.use('/api/insights', insightsRoutes);
 
 // Base Health Check Route
