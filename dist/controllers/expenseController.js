@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deleteExpense = exports.updateExpense = exports.createExpense = exports.getExpenses = void 0;
+exports.processReceiptOCR = exports.deleteExpense = exports.updateExpense = exports.createExpense = exports.getExpenses = void 0;
 const Expense_1 = require("../models/Expense");
 const Category_1 = require("../models/Category");
 const upload_service_1 = require("../services/upload.service");
@@ -233,3 +233,31 @@ const deleteExpense = async (req, res) => {
     }
 };
 exports.deleteExpense = deleteExpense;
+// PROCESS RECEIPT OCR DIRECTLY
+const processReceiptOCR = async (req, res) => {
+    if (!req.user) {
+        res.status(401).json({ message: 'Unauthorized' });
+        return;
+    }
+    try {
+        const file = req.file;
+        if (!file) {
+            res.status(400).json({ message: 'No file uploaded' });
+            return;
+        }
+        const { ocrText, extractedData } = await ocr_service_1.ocrProvider.processReceipt(file.path, file.originalname);
+        res.status(200).json({
+            success: true,
+            ocrText,
+            extractedData,
+            data: {
+                ocrText,
+                extractedData,
+            },
+        });
+    }
+    catch (error) {
+        res.status(500).json({ message: error.message || 'OCR processing failed' });
+    }
+};
+exports.processReceiptOCR = processReceiptOCR;

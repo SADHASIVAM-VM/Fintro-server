@@ -142,6 +142,7 @@ export const getWeeklyReviewDataForUser = async (
 
   return {
     userName: user.name || 'Fintro Member',
+    userEmail: user.email || '',
     weekRange,
     currency,
     todaySpend,

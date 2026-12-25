@@ -1,6 +1,9 @@
 import { Response } from 'express';
 import { Expense } from '../models/Expense';
-import { Category } from '../models/Category';
+import {
+  findAccessibleCategory,
+  getFallbackOthersCategoryId,
+} from '../config/defaultCategories';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { cloudnairyUpload } from '../services/upload.service';
 import { ocrProvider } from '../services/ocr.service';
@@ -96,11 +99,31 @@ export const createExpense = async (req: AuthenticatedRequest, res: Response): P
   const { title, amount, category, paymentMode, date, time, notes, tags } = req.body;
 
   try {
-    // Validate category exists
-    const cat = await Category.findById(category);
-    if (!cat) {
-      res.status(400).json({ message: 'Invalid category' });
-      return;
+    let resolvedCategoryId = category;
+    if (resolvedCategoryId) {
+      const { category: cat, forbidden, inactive } = await findAccessibleCategory(
+        String(resolvedCategoryId),
+        req.user.id
+      );
+      if (forbidden) {
+        res.status(403).json({ message: 'Forbidden. You do not have access to this category.' });
+        return;
+      }
+      if (inactive) {
+        res.status(400).json({ message: 'This category is inactive. Activate it before selecting it.' });
+        return;
+      }
+      if (!cat) {
+        res.status(400).json({ message: 'Invalid category' });
+        return;
+      }
+    } else {
+      const fallbackId = await getFallbackOthersCategoryId();
+      if (!fallbackId) {
+        res.status(400).json({ message: 'Category is required' });
+        return;
+      }
+      resolvedCategoryId = fallbackId;
     }
 
     let receiptImage: string | undefined = undefined;
@@ -138,7 +161,7 @@ export const createExpense = async (req: AuthenticatedRequest, res: Response): P
     const expense = new Expense({
       title: finalTitle || 'Receipt Expense',
       amount: finalAmount || 0,
-      category,
+      category: resolvedCategoryId,
       paymentMode,
       date,
       time,
@@ -184,7 +207,18 @@ export const updateExpense = async (req: AuthenticatedRequest, res: Response): P
     }
 
     if (category) {
-      const cat = await Category.findById(category);
+      const { category: cat, forbidden, inactive } = await findAccessibleCategory(
+        String(category),
+        req.user.id
+      );
+      if (forbidden) {
+        res.status(403).json({ message: 'Forbidden. You do not have access to this category.' });
+        return;
+      }
+      if (inactive) {
+        res.status(400).json({ message: 'This category is inactive. Activate it before selecting it.' });
+        return;
+      }
       if (!cat) {
         res.status(400).json({ message: 'Invalid category' });
         return;
@@ -247,5 +281,35 @@ export const deleteExpense = async (req: AuthenticatedRequest, res: Response): P
     res.status(200).json({ success: true, id });
   } catch (error: any) {
     res.status(500).json({ message: error.message || 'Error deleting expense' });
+  }
+};
+
+// PROCESS RECEIPT OCR DIRECTLY
+export const processReceiptOCR = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  if (!req.user) {
+    res.status(401).json({ message: 'Unauthorized' });
+    return;
+  }
+
+  try {
+    const file = req.file;
+    if (!file) {
+      res.status(400).json({ message: 'No file uploaded' });
+      return;
+    }
+
+    const { ocrText, extractedData } = await ocrProvider.processReceipt(file.path, file.originalname);
+
+    res.status(200).json({
+      success: true,
+      ocrText,
+      extractedData,
+      data: {
+        ocrText,
+        extractedData,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message || 'OCR processing failed' });
   }
 };

@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { Transaction } from '../models/Transaction';
 import { Account } from '../models/Account';
+import { findAccessibleCategory } from '../config/defaultCategories';
 import { AuthenticatedRequest } from '../middleware/auth';
 
 // GET PAGINATED TRANSACTIONS
@@ -121,6 +122,25 @@ export const createTransaction = async (req: AuthenticatedRequest, res: Response
       destAccount = await Account.findOne({ _id: destinationAccountId, userId: req.user.id });
       if (!destAccount) {
         res.status(404).json({ message: 'Destination account not found' });
+        return;
+      }
+    }
+
+    if (categoryId) {
+      const { category: cat, forbidden, inactive } = await findAccessibleCategory(
+        String(categoryId),
+        req.user.id
+      );
+      if (forbidden) {
+        res.status(403).json({ message: 'Forbidden. You do not have access to this category.' });
+        return;
+      }
+      if (inactive) {
+        res.status(400).json({ message: 'This category is inactive. Activate it before selecting it.' });
+        return;
+      }
+      if (!cat) {
+        res.status(400).json({ message: 'Invalid category' });
         return;
       }
     }

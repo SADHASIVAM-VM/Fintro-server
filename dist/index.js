@@ -25,7 +25,6 @@ const transactionRoutes_1 = __importDefault(require("./routes/transactionRoutes"
 const recurringRoutes_1 = __importDefault(require("./routes/recurringRoutes"));
 const subscriptionRoutes_1 = __importDefault(require("./routes/subscriptionRoutes"));
 const planningRoutes_1 = __importDefault(require("./routes/planningRoutes"));
-const inboxRoutes_1 = __importDefault(require("./routes/inboxRoutes"));
 const insightsRoutes_1 = __importDefault(require("./routes/insightsRoutes"));
 const imageUpload_1 = require("./services/imageUpload");
 const weeklyReviewCron_1 = require("./jobs/weeklyReviewCron");
@@ -108,7 +107,6 @@ app.use('/api/recurring', recurringRoutes_1.default);
 app.use('/api/subscriptions', subscriptionRoutes_1.default);
 app.use('/api/subscription', subscriptionRoutes_1.default);
 app.use('/api/planning', planningRoutes_1.default);
-app.use('/api/inbox', inboxRoutes_1.default);
 app.use('/api/insights', insightsRoutes_1.default);
 // Base Health Check Route
 app.get('/health', (req, res) => {

@@ -21,37 +21,18 @@ import transactionRoutes from './routes/transactionRoutes';
 import recurringRoutes from './routes/recurringRoutes';
 import subscriptionRoutes from './routes/subscriptionRoutes';
 import planningRoutes from './routes/planningRoutes';
-import inboxRoutes from './routes/inboxRoutes';
 import insightsRoutes from './routes/insightsRoutes';
 import { getUploadDir } from './services/imageUpload';
 import { User } from './models/User';
 import { initWeeklyReviewCron } from './jobs/weeklyReviewCron';
+import { ensureDefaultCategories } from './config/defaultCategories';
 import fs from "fs"
-// import { Category } from './models/Category';
-// import { seedMockData } from './config/seedData';
 
 // Initialize configuration
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-
-const DEFAULT_CATEGORIES = [
-  { name: 'Food', color: '#EF4444', icon: 'Utensils', description: 'Meals and dining' },
-  { name: 'Hotel', color: '#F59E0B', icon: 'Hotel', description: 'Hotel stays and lodging' },
-  { name: 'Shopping', color: '#EC4899', icon: 'ShoppingBag', description: 'Clothing and personal items' },
-  { name: 'Grocery', color: '#10B981', icon: 'ShoppingCart', description: 'Groceries and food supplies' },
-  { name: 'Fuel', color: '#3B82F6', icon: 'Fuel', description: 'Petrol, diesel, vehicle fuel' },
-  { name: 'Medical', color: '#8B5CF6', icon: 'HeartPulse', description: 'Medicines, hospital consults' },
-  { name: 'Travel', color: '#06B6D4', icon: 'Plane', description: 'Flights, train, buses, commuting' },
-  { name: 'Entertainment', color: '#D946EF', icon: 'Tv', description: 'Movies, streaming, outings' },
-  { name: 'Electricity', color: '#EAB308', icon: 'Zap', description: 'Electricity bills' },
-  { name: 'Internet', color: '#6366F1', icon: 'Wifi', description: 'Internet and WiFi connection' },
-  { name: 'Zepto', color: '#A855F7', icon: 'Zap', description: 'Quick commerce Zepto deliveries' },
-  { name: 'Swiggy', color: '#F97316', icon: 'Pizza', description: 'Food delivery Swiggy orders' },
-  { name: 'Zomato', color: '#DC2626', icon: 'Pizza', description: 'Food delivery Zomato orders' },
-  { name: 'Other', color: '#64748B', icon: 'MoreHorizontal', description: 'Other and miscellaneous expenses' },
-];
 
 // Connect to Database & Seed Initial Data
 const initApp = async () => {
@@ -61,19 +42,12 @@ const initApp = async () => {
   initWeeklyReviewCron();
 
   // Seed standard default categories
-  // try {
-  //   for (const cat of DEFAULT_CATEGORIES) {
-  //     const exists = await Category.findOne({ name: cat.name });
-  //     if (!exists) {
-  //       await Category.create(cat);
-  //     }
-  //   }
-  //   console.log('Verified default category list.');
-  //   // Seed initial mock transaction records
-  //   await seedMockData();
-  // } catch (err) {
-  //   console.error('Failed to seed default category list:', err);
-  // }
+  try {
+    await ensureDefaultCategories();
+    console.log('Verified default category list.');
+  } catch (err) {
+    console.error('Failed to seed default category list:', err);
+  }
 
   // Start Listener
   const port = process.env.PORT || 4000
@@ -84,8 +58,12 @@ const initApp = async () => {
 };
 
 // Express Middlewares
+
+const corsOrigins = process.env.ALLOWED_CORS?.split(',') || '*';
+console.log(corsOrigins)
+
 app.use(cors({
-  origin: process.env.ALLOWED_CORS
+  origin:corsOrigins
 }));
 // app.use(cors())
 app.use(express.json({ limit: '10mb' }));
@@ -117,7 +95,6 @@ app.use('/api/recurring', recurringRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/planning', planningRoutes);
-app.use('/api/inbox', inboxRoutes);
 app.use('/api/insights', insightsRoutes);
 
 // Base Health Check Route

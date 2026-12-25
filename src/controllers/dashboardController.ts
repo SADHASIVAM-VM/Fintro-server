@@ -12,6 +12,7 @@ import { AuthenticatedRequest } from '../middleware/auth';
 import { User } from '../models/User';
 import { ActivityLog } from '../models/ActivityLog';
 import { Category } from '../models/Category';
+import { Account } from '../models/Account';
 import dayjs from 'dayjs';
 
 export const getDashboardData = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -33,91 +34,234 @@ export const getDashboardData = async (req: AuthenticatedRequest, res: Response)
   // --- ADMIN ROLE CHECK ---
   if (req.user.role === 'admin') {
     try {
-      const totalUsers = await User.countDocuments({});
-      const totalCategoriesCount = await Category.countDocuments({});
+      const period = String(req.query.period || 'month').toLowerCase();
+      const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD');
 
-      // Calculate global totals using aggregate to prevent loading full collections
-      const totalExpensesAgg = await Expense.aggregate([
-        { $group: { _id: null, total: { $sum: '$amount' } } }
+      // Period boundary computation
+      let periodStart: string | null = null;
+      let prevStart: string | null = null;
+      let prevEnd: string | null = null;
+
+      if (period === 'week') {
+        periodStart = dayjs().subtract(6, 'day').format('YYYY-MM-DD');
+        prevStart = dayjs().subtract(13, 'day').format('YYYY-MM-DD');
+        prevEnd = dayjs().subtract(7, 'day').format('YYYY-MM-DD');
+      } else if (period === 'month') {
+        periodStart = dayjs().startOf('month').format('YYYY-MM-DD');
+        prevStart = dayjs().subtract(1, 'month').startOf('month').format('YYYY-MM-DD');
+        prevEnd = dayjs().subtract(1, 'month').endOf('month').format('YYYY-MM-DD');
+      }
+
+      const periodMatch: Record<string, any> = periodStart ? { date: { $gte: periodStart, $lte: today } } : {};
+      const prevMatch: Record<string, any> | null =
+        prevStart && prevEnd ? { date: { $gte: prevStart, $lte: prevEnd } } : null;
+
+      const last5DaysStart = dayjs().subtract(4, 'day').format('YYYY-MM-DD');
+      const last7DaysStart = dayjs().subtract(6, 'day').format('YYYY-MM-DD');
+
+      const [
+        totalUsers,
+        totalCategoriesCount,
+        totalAccountsCount,
+        todayExpensesAgg,
+        yesterdayExpensesAgg,
+        periodExpensesAgg,
+        prevPeriodExpensesAgg,
+        periodIncomeAgg,
+        prevPeriodIncomeAgg,
+        categoryPie,
+        globalExpensesRange,
+        globalIncomesRange,
+        recentExpenses,
+        latestActivities,
+      ] = await Promise.all([
+        User.countDocuments({}),
+        Category.countDocuments({}),
+        Account.countDocuments({}),
+        Expense.aggregate([
+          { $match: { date: today } },
+          { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } },
+        ]),
+        Expense.aggregate([
+          { $match: { date: yesterday } },
+          { $group: { _id: null, total: { $sum: '$amount' } } },
+        ]),
+        Expense.aggregate([
+          ...(Object.keys(periodMatch).length ? [{ $match: periodMatch }] : []),
+          { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } },
+        ]),
+        prevMatch
+          ? Expense.aggregate([
+              { $match: prevMatch },
+              { $group: { _id: null, total: { $sum: '$amount' } } },
+            ])
+          : Promise.resolve([]),
+        Income.aggregate([
+          ...(Object.keys(periodMatch).length ? [{ $match: periodMatch }] : []),
+          { $group: { _id: null, total: { $sum: '$amount' }, count: { $sum: 1 } } },
+        ]),
+        prevMatch
+          ? Income.aggregate([
+              { $match: prevMatch },
+              { $group: { _id: null, total: { $sum: '$amount' } } },
+            ])
+          : Promise.resolve([]),
+        Expense.aggregate([
+          ...(Object.keys(periodMatch).length ? [{ $match: periodMatch }] : []),
+          {
+            $lookup: {
+              from: 'categories',
+              localField: 'category',
+              foreignField: '_id',
+              as: 'catDoc',
+            },
+          },
+          { $unwind: { path: '$catDoc', preserveNullAndEmptyArrays: true } },
+          {
+            $group: {
+              _id: { $ifNull: ['$catDoc.name', 'Uncategorized'] },
+              value: { $sum: '$amount' },
+              count: { $sum: 1 },
+              color: { $first: '$catDoc.color' },
+            },
+          },
+          { $sort: { value: -1 } },
+          {
+            $project: {
+              _id: 0,
+              name: '$_id',
+              value: 1,
+              count: 1,
+              color: { $ifNull: ['$color', '#94A3B8'] },
+            },
+          },
+        ]),
+        Expense.find({ date: { $gte: period === 'all' ? trendStartDate : last7DaysStart } })
+          .select('amount date')
+          .lean(),
+        Income.find({ date: { $gte: period === 'all' ? trendStartDate : last7DaysStart } })
+          .select('amount date')
+          .lean(),
+        Expense.find(periodMatch)
+          .populate('category', 'name color icon')
+          .populate('createdBy', 'name email avatar')
+          .sort({ date: -1, createdAt: -1 })
+          .limit(30)
+          .lean(),
+        ActivityLog.find({})
+          .populate('user', 'name email avatar')
+          .sort({ timestamp: -1 })
+          .limit(10)
+          .lean(),
       ]);
-      const totalExpensesSum = totalExpensesAgg[0]?.total || 0;
 
-      const totalIncomesAgg = await Income.aggregate([
-        { $group: { _id: null, total: { $sum: '$amount' } } }
-      ]);
-      const totalIncomesSum = totalIncomesAgg[0]?.total || 0;
+      const todaySpendSum = todayExpensesAgg[0]?.total || 0;
+      const todaySpendCount = todayExpensesAgg[0]?.count || 0;
+      const yesterdaySpendSum = yesterdayExpensesAgg[0]?.total || 0;
+      const todayChangePercent =
+        yesterdaySpendSum > 0
+          ? Number((((todaySpendSum - yesterdaySpendSum) / yesterdaySpendSum) * 100).toFixed(1))
+          : null;
 
-      // Category breakdown (Global) - Aggregate directly in MongoDB
-      const categoryPie = await Expense.aggregate([
-        {
-          $lookup: {
-            from: 'categories',
-            localField: 'category',
-            foreignField: '_id',
-            as: 'catDoc'
-          }
-        },
-        { $unwind: '$catDoc' },
-        {
-          $group: {
-            _id: '$catDoc.name',
-            value: { $sum: '$amount' },
-            color: { $first: '$catDoc.color' }
-          }
-        },
-        {
-          $project: {
-            _id: 0,
-            name: '$_id',
-            value: 1,
-            color: { $ifNull: ['$color', '#cccccc'] }
-          }
-        }
-      ]);
+      const totalExpensesSum = periodExpensesAgg[0]?.total || 0;
+      const totalExpensesCount = periodExpensesAgg[0]?.count || 0;
+      const prevExpensesSum = prevPeriodExpensesAgg[0]?.total || 0;
+      const expensesChangePercent =
+        prevMatch && prevExpensesSum > 0
+          ? Number((((totalExpensesSum - prevExpensesSum) / prevExpensesSum) * 100).toFixed(1))
+          : null;
 
-      // Monthly Trend (Past 6 Months - Global) - Load raw data within range using lean queries
-      const globalExpensesRange = await Expense.find({ date: { $gte: trendStartDate } })
-        .select('amount date')
-        .lean();
-      
-      const globalIncomesRange = await Income.find({ date: { $gte: trendStartDate } })
-        .select('amount date')
-        .lean();
+      const totalIncomesSum = periodIncomeAgg[0]?.total || 0;
+      const totalIncomesCount = periodIncomeAgg[0]?.count || 0;
+      const prevIncomeSum = prevPeriodIncomeAgg[0]?.total || 0;
+      const incomeChangePercent =
+        prevMatch && prevIncomeSum > 0
+          ? Number((((totalIncomesSum - prevIncomeSum) / prevIncomeSum) * 100).toFixed(1))
+          : null;
 
-      const monthlyTrend = trendMonths.map((m) => {
-        const mExps = globalExpensesRange.filter(e => e.date.startsWith(m));
-        const mIncs = globalIncomesRange.filter(i => i.date.startsWith(m));
-        const expSum = mExps.reduce((sum, item) => sum + item.amount, 0);
-        const incSum = mIncs.reduce((sum, item) => sum + item.amount, 0);
+      // Overview Bar Series (7 days for week/month, 6 months for all)
+      const overviewSeries =
+        period === 'all'
+          ? trendMonths.map((m) => {
+              const mExps = globalExpensesRange.filter((e) => e.date.startsWith(m));
+              const mIncs = globalIncomesRange.filter((i) => i.date.startsWith(m));
+              const expSum = mExps.reduce((sum, item) => sum + item.amount, 0);
+              const incSum = mIncs.reduce((sum, item) => sum + item.amount, 0);
+              return {
+                label: dayjs(m + '-01').format('MMM'),
+                fullLabel: dayjs(m + '-01').format('MMM YYYY'),
+                value: expSum,
+                income: incSum,
+                savings: Math.max(0, incSum - expSum),
+              };
+            })
+          : Array.from({ length: 7 }).map((_, i) => {
+              const d = dayjs().subtract(6 - i, 'day');
+              const dayStr = d.format('YYYY-MM-DD');
+              const dayExps = globalExpensesRange.filter((e) => e.date === dayStr);
+              const dayIncs = globalIncomesRange.filter((inc) => inc.date === dayStr);
+              const expSum = dayExps.reduce((sum, item) => sum + item.amount, 0);
+              const incSum = dayIncs.reduce((sum, item) => sum + item.amount, 0);
+              return {
+                label: d.format('ddd'),
+                fullLabel: d.format('MMM DD, YYYY'),
+                value: expSum,
+                income: incSum,
+                savings: Math.max(0, incSum - expSum),
+              };
+            });
 
-        return {
-          name: dayjs(m + '-01').format('MMM'),
-          value: expSum,
-          income: incSum,
-          savings: Math.max(0, incSum - expSum),
-        };
+      // Last 5 days mini sparkline heights for KPI cards
+      const last5DaysExpenses = Array.from({ length: 5 }).map((_, i) => {
+        const dStr = dayjs().subtract(4 - i, 'day').format('YYYY-MM-DD');
+        return globalExpensesRange
+          .filter((e) => e.date >= last5DaysStart && e.date === dStr)
+          .reduce((sum, item) => sum + item.amount, 0);
       });
 
-      // Latest Audit activities from ActivityLog
-      const latestActivities = await ActivityLog.find({})
-        .populate('user', 'name email avatar')
-        .sort({ timestamp: -1 })
-        .limit(10)
-        .lean();
+      const last5DaysIncome = Array.from({ length: 5 }).map((_, i) => {
+        const dStr = dayjs().subtract(4 - i, 'day').format('YYYY-MM-DD');
+        return globalIncomesRange
+          .filter((inc) => inc.date >= last5DaysStart && inc.date === dStr)
+          .reduce((sum, item) => sum + item.amount, 0);
+      });
 
       res.status(200).json({
         isAdmin: true,
+        period,
         stats: {
-          totalUsers: { value: totalUsers },
-          totalExpenses: { value: totalExpensesSum },
-          totalIncome: { value: totalIncomesSum },
+          todaySpend: {
+            value: todaySpendSum,
+            count: todaySpendCount,
+            changePercent: todayChangePercent,
+            spark: last5DaysExpenses,
+          },
+          totalExpenses: {
+            value: totalExpensesSum,
+            count: totalExpensesCount,
+            changePercent: expensesChangePercent,
+            spark: last5DaysExpenses,
+          },
+          totalIncome: {
+            value: totalIncomesSum,
+            count: totalIncomesCount,
+            changePercent: incomeChangePercent,
+            spark: last5DaysIncome,
+          },
+          totalUsers: {
+            value: totalUsers,
+            categoriesCount: totalCategoriesCount,
+            accountsCount: totalAccountsCount,
+          },
           totalCategories: { value: totalCategoriesCount },
         },
         charts: {
           expenseCategory: categoryPie,
-          monthlyTrend,
+          overviewSeries,
+          monthlyTrend: overviewSeries,
         },
         recentActivity: {
+          expenses: recentExpenses,
           activities: latestActivities,
         },
       });
