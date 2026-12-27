@@ -40,19 +40,10 @@ const initApp = async () => {
 
   // Initialize background schedulers
   initWeeklyReviewCron();
-
-  // Seed standard default categories
-  try {
-    await ensureDefaultCategories();
-    console.log('Verified default category list.');
-  } catch (err) {
-    console.error('Failed to seed default category list:', err);
-  }
-
   // Start Listener
-  const port = process.env.PORT || 4000
 
-  app.listen(port, () => {
+
+  app.listen(PORT, () => {
     console.log(`Fintro server successfully running on port ${PORT}`);
   });
 };
@@ -63,7 +54,7 @@ const corsOrigins = process.env.ALLOWED_CORS?.split(',') || '*';
 console.log(corsOrigins)
 
 app.use(cors({
-  origin:corsOrigins
+  origin: corsOrigins
 }));
 // app.use(cors())
 app.use(express.json({ limit: '10mb' }));
