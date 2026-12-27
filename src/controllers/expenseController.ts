@@ -7,6 +7,7 @@ import {
 import { AuthenticatedRequest } from '../middleware/auth';
 import { cloudnairyUpload } from '../services/upload.service';
 import { ocrProvider } from '../services/ocr.service';
+import { evaluateBudgetAlertsForUser } from '../services/reminderNotification.service';
 
 // GET PAGINATED EXPENSES
 export const getExpenses = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -173,6 +174,12 @@ export const createExpense = async (req: AuthenticatedRequest, res: Response): P
 
     await expense.save();
 
+    const expenseMonth =
+      typeof date === 'string' && /^\d{4}-\d{2}/.test(date) ? date.slice(0, 7) : undefined;
+    await evaluateBudgetAlertsForUser(req.user.id, expenseMonth).catch((pushErr) => {
+      console.error('Budget alert check failed after createExpense:', pushErr);
+    });
+
     const populated = await expense.populate([
       { path: 'category', select: 'name color icon' },
       { path: 'createdBy', select: 'name' }
@@ -245,6 +252,15 @@ export const updateExpense = async (req: AuthenticatedRequest, res: Response): P
     }
 
     await expense.save();
+
+    const updatedMonth =
+      typeof expense.date === 'string' && /^\d{4}-\d{2}/.test(expense.date)
+        ? expense.date.slice(0, 7)
+        : undefined;
+    await evaluateBudgetAlertsForUser(expense.createdBy, updatedMonth).catch((pushErr) => {
+      console.error('Budget alert check failed after updateExpense:', pushErr);
+    });
+
     const populated = await expense.populate([
       { path: 'category', select: 'name color icon' },
       { path: 'createdBy', select: 'name' }

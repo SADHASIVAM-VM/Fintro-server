@@ -8,4 +8,5 @@ router.post('/register', authController_1.register);
 router.post('/login', authController_1.login);
 router.post('/refresh', authController_1.refresh);
 router.get('/profile', auth_1.authenticate, authController_1.getProfile);
+router.patch('/profile', auth_1.authenticate, authController_1.updateProfile);
 exports.default = router;

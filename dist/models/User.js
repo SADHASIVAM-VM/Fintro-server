@@ -40,11 +40,33 @@ exports.User = void 0;
 const mongoose_1 = __importStar(require("mongoose"));
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const UserSchema = new mongoose_1.Schema({
-    name: { type: String, required: true },
+    name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, index: true },
     password: { type: String, required: true },
     role: { type: String, enum: ['admin', 'user'], default: 'user' },
     avatar: { type: String, default: '' },
+    gender: {
+        type: String,
+        enum: ['male', 'female', 'other', 'prefer_not_to_say', ''],
+        default: '',
+    },
+    phone: { type: String, trim: true, default: '' },
+    dateOfBirth: { type: String, trim: true, default: '' },
+    occupation: {
+        type: String,
+        enum: ['salaried', 'freelancer', 'business', 'student', 'other', ''],
+        default: '',
+    },
+    monthlyIncome: { type: Number, min: 0, default: null },
+    city: { type: String, trim: true, default: '' },
+    pushTokens: [
+        {
+            token: { type: String, required: true, trim: true },
+            platform: { type: String, trim: true, default: 'android' },
+            deviceName: { type: String, trim: true, default: '' },
+            updatedAt: { type: Date, default: Date.now },
+        },
+    ],
 }, { timestamps: true });
 // Password hashing hook (Promise-based)
 UserSchema.pre('save', async function () {

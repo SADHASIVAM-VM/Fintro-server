@@ -36,11 +36,14 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.Category = void 0;
 const mongoose_1 = __importStar(require("mongoose"));
 const CategorySchema = new mongoose_1.Schema({
-    name: { type: String, required: true },
+    name: { type: String, required: true, trim: true },
     color: { type: String, required: true },
-    icon: { type: String, required: true }, // lucide-react icon name
+    icon: { type: String, required: true },
     description: { type: String },
-    createdBy: { type: mongoose_1.Schema.Types.ObjectId, ref: 'User' },
+    isDefault: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
+    createdBy: { type: mongoose_1.Schema.Types.ObjectId, ref: 'User', default: null },
 }, { timestamps: true });
+CategorySchema.index({ name: 1, createdBy: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } });
 exports.Category = mongoose_1.default.model('Category', CategorySchema);
 exports.default = exports.Category;

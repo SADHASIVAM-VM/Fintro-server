@@ -22,6 +22,7 @@ import recurringRoutes from './routes/recurringRoutes';
 import subscriptionRoutes from './routes/subscriptionRoutes';
 import planningRoutes from './routes/planningRoutes';
 import insightsRoutes from './routes/insightsRoutes';
+import notificationRoutes from './routes/notificationRoutes';
 import { getUploadDir } from './services/imageUpload';
 import { User } from './models/User';
 import { initWeeklyReviewCron } from './jobs/weeklyReviewCron';
@@ -87,6 +88,8 @@ app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/planning', planningRoutes);
 app.use('/api/insights', insightsRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/notification', notificationRoutes);
 
 // Base Health Check Route
 app.get('/health', (req, res) => {

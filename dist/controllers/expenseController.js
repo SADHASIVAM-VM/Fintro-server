@@ -2,9 +2,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.processReceiptOCR = exports.deleteExpense = exports.updateExpense = exports.createExpense = exports.getExpenses = void 0;
 const Expense_1 = require("../models/Expense");
-const Category_1 = require("../models/Category");
+const defaultCategories_1 = require("../config/defaultCategories");
 const upload_service_1 = require("../services/upload.service");
 const ocr_service_1 = require("../services/ocr.service");
+const reminderNotification_service_1 = require("../services/reminderNotification.service");
 // GET PAGINATED EXPENSES
 const getExpenses = async (req, res) => {
     if (!req.user) {
@@ -85,11 +86,29 @@ const createExpense = async (req, res) => {
     }
     const { title, amount, category, paymentMode, date, time, notes, tags } = req.body;
     try {
-        // Validate category exists
-        const cat = await Category_1.Category.findById(category);
-        if (!cat) {
-            res.status(400).json({ message: 'Invalid category' });
-            return;
+        let resolvedCategoryId = category;
+        if (resolvedCategoryId) {
+            const { category: cat, forbidden, inactive } = await (0, defaultCategories_1.findAccessibleCategory)(String(resolvedCategoryId), req.user.id);
+            if (forbidden) {
+                res.status(403).json({ message: 'Forbidden. You do not have access to this category.' });
+                return;
+            }
+            if (inactive) {
+                res.status(400).json({ message: 'This category is inactive. Activate it before selecting it.' });
+                return;
+            }
+            if (!cat) {
+                res.status(400).json({ message: 'Invalid category' });
+                return;
+            }
+        }
+        else {
+            const fallbackId = await (0, defaultCategories_1.getFallbackOthersCategoryId)();
+            if (!fallbackId) {
+                res.status(400).json({ message: 'Category is required' });
+                return;
+            }
+            resolvedCategoryId = fallbackId;
         }
         let receiptImage = undefined;
         let finalTitle = title;
@@ -123,7 +142,7 @@ const createExpense = async (req, res) => {
         const expense = new Expense_1.Expense({
             title: finalTitle || 'Receipt Expense',
             amount: finalAmount || 0,
-            category,
+            category: resolvedCategoryId,
             paymentMode,
             date,
             time,
@@ -133,6 +152,10 @@ const createExpense = async (req, res) => {
             createdBy: req.user.id,
         });
         await expense.save();
+        const expenseMonth = typeof date === 'string' && /^\d{4}-\d{2}/.test(date) ? date.slice(0, 7) : undefined;
+        await (0, reminderNotification_service_1.evaluateBudgetAlertsForUser)(req.user.id, expenseMonth).catch((pushErr) => {
+            console.error('Budget alert check failed after createExpense:', pushErr);
+        });
         const populated = await expense.populate([
             { path: 'category', select: 'name color icon' },
             { path: 'createdBy', select: 'name' }
@@ -164,7 +187,15 @@ const updateExpense = async (req, res) => {
             return;
         }
         if (category) {
-            const cat = await Category_1.Category.findById(category);
+            const { category: cat, forbidden, inactive } = await (0, defaultCategories_1.findAccessibleCategory)(String(category), req.user.id);
+            if (forbidden) {
+                res.status(403).json({ message: 'Forbidden. You do not have access to this category.' });
+                return;
+            }
+            if (inactive) {
+                res.status(400).json({ message: 'This category is inactive. Activate it before selecting it.' });
+                return;
+            }
             if (!cat) {
                 res.status(400).json({ message: 'Invalid category' });
                 return;
@@ -196,6 +227,12 @@ const updateExpense = async (req, res) => {
             }
         }
         await expense.save();
+        const updatedMonth = typeof expense.date === 'string' && /^\d{4}-\d{2}/.test(expense.date)
+            ? expense.date.slice(0, 7)
+            : undefined;
+        await (0, reminderNotification_service_1.evaluateBudgetAlertsForUser)(expense.createdBy, updatedMonth).catch((pushErr) => {
+            console.error('Budget alert check failed after updateExpense:', pushErr);
+        });
         const populated = await expense.populate([
             { path: 'category', select: 'name color icon' },
             { path: 'createdBy', select: 'name' }
