@@ -35,6 +35,12 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Expense = void 0;
 const mongoose_1 = __importStar(require("mongoose"));
+const LineItemSchema = new mongoose_1.Schema({
+    name: { type: String, required: true, trim: true },
+    qty: { type: Number, default: null },
+    price: { type: Number, default: null },
+    total: { type: Number, default: null },
+}, { _id: false });
 const ExpenseSchema = new mongoose_1.Schema({
     title: { type: String, required: true },
     amount: { type: Number, required: true },
@@ -49,11 +55,39 @@ const ExpenseSchema = new mongoose_1.Schema({
     notes: { type: String },
     receiptImage: { type: String },
     tags: [{ type: String }],
+    transactionId: { type: String, default: null, trim: true },
+    billNumber: { type: String, default: null, trim: true },
+    merchantName: { type: String, default: null, trim: true },
+    paymentApp: { type: String, default: null, trim: true },
+    upiId: { type: String, default: null, trim: true },
+    paymentStatus: {
+        type: String,
+        enum: ['success', 'pending', 'failed', 'unknown'],
+        default: 'unknown',
+    },
+    documentType: {
+        type: String,
+        enum: ['upi_screenshot', 'printed_bill', 'handwritten_bill', 'unknown'],
+        default: 'unknown',
+    },
+    currency: { type: String, default: 'INR' },
+    subtotal: { type: Number, default: null },
+    taxAmount: { type: Number, default: null },
+    discount: { type: Number, default: null },
+    lineItems: { type: [LineItemSchema], default: [] },
+    ocrConfidence: { type: Number, default: null },
+    ocrSource: {
+        type: String,
+        enum: ['manual', 'ocr'],
+        default: 'manual',
+    },
+    rawOcrText: { type: String, default: null },
     createdBy: { type: mongoose_1.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });
 // Indexes for performance optimization
 ExpenseSchema.index({ createdBy: 1 });
 ExpenseSchema.index({ date: -1 });
 ExpenseSchema.index({ category: 1 });
+ExpenseSchema.index({ createdBy: 1, transactionId: 1 }, { partialFilterExpression: { transactionId: { $type: 'string' } } });
 exports.Expense = mongoose_1.default.model('Expense', ExpenseSchema);
 exports.default = exports.Expense;

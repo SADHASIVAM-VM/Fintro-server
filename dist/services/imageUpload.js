@@ -54,15 +54,16 @@ exports.upload = (0, multer_1.default)({
     storage,
     limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
     fileFilter: (_req, file, cb) => {
-        const filetypes = /jpeg|jpg|png|pdf|webp|avif|bmp|jfif/;
-        const extname = filetypes.test(path_1.default.extname(file.originalname).toLowerCase());
-        const mimetype = filetypes.test(file.mimetype);
-        if (mimetype && extname) {
+        const allowedExt = /\.(jpeg|jpg|png|pdf|webp|avif|bmp|jfif|heic|heif)$/i;
+        const allowedMime = /(jpeg|jpg|png|pdf|webp|avif|bmp|jfif|heic|heif|octet-stream)/i;
+        const ext = path_1.default.extname(file.originalname || '').toLowerCase();
+        const mimetype = String(file.mimetype || '').toLowerCase();
+        const extOk = ext ? allowedExt.test(ext) : true;
+        const mimeOk = allowedMime.test(mimetype);
+        if (mimeOk && extOk && (ext || mimetype.startsWith('image/') || mimetype === 'application/pdf')) {
             return cb(null, true);
         }
-        else {
-            cb(new Error('Only images and PDFs are allowed'));
-        }
+        cb(new Error('Only images (JPG, PNG, WEBP, HEIC, AVIF, BMP) and PDFs are allowed'));
     },
 });
 exports.default = exports.upload;
