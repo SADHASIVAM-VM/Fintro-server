@@ -4,6 +4,13 @@ import bcrypt from 'bcryptjs';
 export type GenderType = 'male' | 'female' | 'other' | 'prefer_not_to_say';
 export type OccupationType = 'salaried' | 'freelancer' | 'business' | 'student' | 'other';
 
+export interface IPushTokenEntry {
+  token: string;
+  platform?: string;
+  deviceName?: string;
+  updatedAt?: Date;
+}
+
 export interface IUser extends Document {
   name: string;
   email: string;
@@ -16,6 +23,8 @@ export interface IUser extends Document {
   occupation?: OccupationType | '';
   monthlyIncome?: number | null;
   city?: string;
+  profileCompleted?: boolean;
+  pushTokens?: IPushTokenEntry[];
   comparePassword: (enteredPassword: string) => Promise<boolean>;
 }
 
@@ -40,6 +49,15 @@ const UserSchema: Schema = new Schema(
     },
     monthlyIncome: { type: Number, min: 0, default: null },
     city: { type: String, trim: true, default: '' },
+    profileCompleted: { type: Boolean, default: false },
+    pushTokens: [
+      {
+        token: { type: String, required: true, trim: true },
+        platform: { type: String, trim: true, default: 'android' },
+        deviceName: { type: String, trim: true, default: '' },
+        updatedAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );

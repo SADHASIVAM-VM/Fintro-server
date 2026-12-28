@@ -27,6 +27,9 @@ const serializeUser = (user: IUser) => ({
   occupation: user.occupation || '',
   monthlyIncome: user.monthlyIncome ?? null,
   city: user.city || '',
+  profileCompleted: Boolean(
+    user.profileCompleted || (user.gender && user.phone && user.dateOfBirth)
+  ),
 });
 
 // SIGN UP
@@ -195,6 +198,7 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response): P
     user.occupation = rawOccupation as IUser['occupation'];
     user.monthlyIncome = parsedIncome;
     user.city = rawCity;
+    user.profileCompleted = true;
     if (rawAvatar !== undefined) {
       if (rawAvatar.length > 500) {
         res.status(400).json({ message: 'Avatar URL is too long' });
